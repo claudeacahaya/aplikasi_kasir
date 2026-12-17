@@ -26,6 +26,28 @@ export const Colors = {
 
 export type ThemeColor = keyof typeof Colors.light & keyof typeof Colors.dark;
 
+export const BrandColors = {
+  primary: '#10b981',
+  secondary: '#047857',
+  navy: '#0f172a',
+  primaryLight: '#ecfdf5',
+  secondaryLight: '#d1fae5',
+  navyLight: '#e2e8f0',
+  border: '#a7f3d0',
+  disabled: '#6ee7b7',
+  background: '#f8fafc',
+  surface: '#ffffff',
+  text: '#0f172a',
+  muted: '#64748b',
+  line: '#e2e8f0',
+  info: '#2563eb',
+  infoLight: '#eff6ff',
+  warning: '#f59e0b',
+  warningLight: '#fffbeb',
+  danger: '#dc2626',
+  dangerLight: '#fef2f2',
+} as const;
+
 export const Fonts = Platform.select({
   ios: {
     /** iOS `UIFontDescriptorSystemDesignDefault` */

@@ -6,6 +6,8 @@ import {
   Alert,
   FlatList,
   Image,
+  Modal,
+  Pressable,
   Text,
   TextInput,
   TouchableOpacity,
@@ -32,6 +34,7 @@ export default function ProductsScreen() {
   const [stockText, setStockText] = useState('');
   const [imageUri, setImageUri] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
+  const [photoSheetOpen, setPhotoSheetOpen] = useState(false);
 
   const loadProducts = async () => {
     const res = await apiRequest<ProductItem[]>('/products');
@@ -71,6 +74,11 @@ export default function ProductsScreen() {
     }, 0);
   }, [products, cart]);
 
+  const totalStock = useMemo(
+    () => products.reduce((sum, item) => sum + item.stock, 0),
+    [products]
+  );
+
   const handleIncreaseQty = (item: ProductItem) => {
     const currentQty = cart[item.id] || 0;
     const nextQty = currentQty + 1;
@@ -96,6 +104,25 @@ export default function ProductsScreen() {
       }
       return next;
     });
+  };
+
+  const handleQtyInput = (item: ProductItem, raw: string) => {
+    const cleaned = raw.replace(/[^\d]/g, '');
+    const nextQty = cleaned === '' ? 0 : Math.min(Number(cleaned), item.stock);
+    setCart((prev) => {
+      const next = { ...prev };
+      if (nextQty <= 0) {
+        delete next[item.id];
+      } else {
+        next[item.id] = nextQty;
+      }
+      return next;
+    });
+  };
+
+  const handleStockDelta = (delta: number) => {
+    const current = /^\d+$/.test(stockText.trim()) ? Number(stockText.trim()) : 0;
+    setStockText(String(Math.max(0, current + delta)));
   };
 
   const handleGoCheckout = () => {
@@ -129,39 +156,19 @@ export default function ProductsScreen() {
     setShowForm(true);
   };
 
-  const handlePickImage = async () => {
-    const permission = await ImagePicker.requestMediaLibraryPermissionsAsync();
-    if (!permission.granted) {
-      Alert.alert('Izin Galeri', 'Izinkan akses galeri untuk memilih foto produk.');
-      return;
-    }
-
-    const pickerResult = await ImagePicker.launchImageLibraryAsync({
-      mediaTypes: ['images'],
-      allowsEditing: true,
-      aspect: [1, 1],
-      quality: 0.7,
-    });
-
-    if (pickerResult.canceled || !pickerResult.assets[0]?.uri) return;
-
-    const asset = pickerResult.assets[0];
+  const savePickedImage = async (asset: ImagePicker.ImagePickerAsset) => {
     const baseDir = FileSystem.documentDirectory;
-
     if (!baseDir) {
       setImageUri(asset.uri);
       return;
     }
-
     try {
       const folderDir = `${baseDir}product_images/`;
       const rawExtension =
         asset.fileName?.split('.').pop()?.toLowerCase() ??
         asset.uri.split('.').pop()?.toLowerCase() ??
         'jpg';
-      const extension = ['jpg', 'jpeg', 'png', 'webp', 'heic'].includes(
-        rawExtension
-      )
+      const extension = ['jpg', 'jpeg', 'png', 'webp', 'heic'].includes(rawExtension)
         ? rawExtension
         : 'jpg';
       const destUri = `${folderDir}prod_${Date.now()}.${extension}`;
@@ -171,6 +178,42 @@ export default function ProductsScreen() {
     } catch {
       Alert.alert('Gagal', 'Foto produk tidak dapat disimpan. Coba lagi.');
     }
+  };
+
+  const pickFromCamera = async () => {
+    const permission = await ImagePicker.requestCameraPermissionsAsync();
+    if (!permission.granted) {
+      Alert.alert('Izin Kamera', 'Izinkan akses kamera untuk mengambil foto produk.');
+      return;
+    }
+    const result = await ImagePicker.launchCameraAsync({
+      mediaTypes: ['images'],
+      allowsEditing: true,
+      aspect: [1, 1],
+      quality: 0.7,
+    });
+    if (result.canceled || !result.assets[0]?.uri) return;
+    await savePickedImage(result.assets[0]);
+  };
+
+  const pickFromLibrary = async () => {
+    const permission = await ImagePicker.requestMediaLibraryPermissionsAsync();
+    if (!permission.granted) {
+      Alert.alert('Izin Galeri', 'Izinkan akses galeri untuk memilih foto produk.');
+      return;
+    }
+    const result = await ImagePicker.launchImageLibraryAsync({
+      mediaTypes: ['images'],
+      allowsEditing: true,
+      aspect: [1, 1],
+      quality: 0.7,
+    });
+    if (result.canceled || !result.assets[0]?.uri) return;
+    await savePickedImage(result.assets[0]);
+  };
+
+  const handlePickImage = () => {
+    setPhotoSheetOpen(true);
   };
 
   const handleSave = async () => {
@@ -274,8 +317,10 @@ export default function ProductsScreen() {
     <View style={styles.container}>
       <View style={styles.topBar}>
         <View>
-          <Text style={styles.topBarTitle}>Produk Toko</Text>
-          <Text style={styles.topBarSub}>Kelola produk & keranjang</Text>
+          <Text style={styles.topBarTitle}>KASVORA</Text>
+          <Text style={styles.topBarMeta}>
+            {products.length} produk   {totalStock} stok 
+          </Text>
         </View>
 
         <View style={styles.topActions}>
@@ -289,6 +334,7 @@ export default function ProductsScreen() {
             <Text style={styles.logoutPillText}>Keluar</Text>
           </TouchableOpacity>
         </View>
+        <View style={styles.topBarAccent} />
       </View>
 
       {!showForm ? (
@@ -298,13 +344,9 @@ export default function ProductsScreen() {
               <Text style={styles.plusCircleText}>+</Text>
             </View>
             <View>
-              <Text style={styles.addBannerTitle}>Tambah Produk Baru</Text>
-              <Text style={styles.addBannerSub}>
-                Isi foto, nama, harga jual, dan stok awal
-              </Text>
+              <Text style={styles.addBannerTitle}>Tambah Produk</Text>
             </View>
           </View>
-          <Text style={styles.addBannerArrow}>Tambah &gt;</Text>
         </TouchableOpacity>
       ) : (
         <View style={styles.formCard}>
@@ -313,69 +355,61 @@ export default function ProductsScreen() {
               {editingId ? 'Ubah Produk & Stok' : 'Tambah Produk Baru'}
             </Text>
             <TouchableOpacity onPress={resetForm}>
-              <Text style={styles.closeFormText}>Tutup</Text>
+              <Text style={styles.closeFormText}>✕</Text>
             </TouchableOpacity>
           </View>
 
           <View style={styles.imagePickerRow}>
-            <View style={styles.previewBox}>
+            <TouchableOpacity style={styles.previewBox} onPress={handlePickImage}>
               {imageUri ? (
                 <Image source={{ uri: imageUri }} style={styles.previewImage} />
               ) : (
-                <Text style={styles.previewPlaceholder}>Belum ada foto</Text>
+                <Text style={styles.previewPlus}>+</Text>
               )}
-            </View>
+            </TouchableOpacity>
 
-            <View style={styles.imageActionCol}>
-              <TouchableOpacity
-                style={styles.pickImageBtn}
-                onPress={handlePickImage}
-              >
-                <Text style={styles.pickImageBtnText}>
-                  {imageUri ? 'Ganti Foto Produk' : 'Pilih Foto Produk'}
-                </Text>
-              </TouchableOpacity>
-
-              {imageUri && (
-                <TouchableOpacity
-                  style={styles.removeImageBtn}
-                  onPress={() => setImageUri(null)}
-                >
-                  <Text style={styles.removeImageText}>Hapus Foto</Text>
-                </TouchableOpacity>
-              )}
-            </View>
-          </View>
-
-          <Text style={styles.label}>Nama Produk</Text>
-          <TextInput
-            style={styles.input}
-            placeholder="Contoh: Kopi Susu Gula Aren"
-            value={name}
-            onChangeText={setName}
-          />
-
-          <View style={styles.rowInput}>
-            <View style={styles.halfCol}>
-              <Text style={styles.label}>Harga Jual (Rp)</Text>
+            <View style={styles.formFieldsCol}>
               <TextInput
                 style={styles.input}
-                placeholder="5000"
-                value={priceText}
-                onChangeText={setPriceText}
-                keyboardType="number-pad"
+                placeholder="Nama produk"
+                value={name}
+                onChangeText={setName}
               />
-            </View>
+              <View style={styles.rowInput}>
+                <View style={styles.halfCol}>
+                  <TextInput
+                    style={styles.input}
+                    placeholder="Harga (Rp)"
+                    value={priceText}
+                    onChangeText={setPriceText}
+                    keyboardType="number-pad"
+                  />
+                </View>
+                <View style={styles.halfCol}>
+                  <View style={styles.stockInputRow}>
+                    <TouchableOpacity
+                      style={styles.stockStepBtn}
+                      onPress={() => handleStockDelta(-1)}
+                    >
+                      <Text style={styles.stockStepText}>-</Text>
+                    </TouchableOpacity>
+                    <TextInput
+                      style={styles.stockInput}
+                      placeholder="Stok"
+                      value={stockText}
+                      onChangeText={setStockText}
+                      keyboardType="number-pad"
+                    />
+                    <TouchableOpacity
+                      style={styles.stockStepBtn}
+                      onPress={() => handleStockDelta(1)}
+                    >
+                      <Text style={styles.stockStepText}>+</Text>
+                    </TouchableOpacity>
+                  </View>
+                </View>
+              </View>
 
-            <View style={styles.halfCol}>
-              <Text style={styles.label}>Stok</Text>
-              <TextInput
-                style={styles.input}
-                placeholder="10"
-                value={stockText}
-                onChangeText={setStockText}
-                keyboardType="number-pad"
-              />
             </View>
           </View>
 
@@ -386,11 +420,7 @@ export default function ProductsScreen() {
               disabled={submitting}
             >
               <Text style={styles.primaryBtnText}>
-                {submitting
-                  ? 'Menyimpan...'
-                  : editingId
-                  ? 'Simpan Perubahan'
-                  : 'Simpan Produk'}
+                {submitting ? 'Menyimpan...' : 'Simpan'}
               </Text>
             </TouchableOpacity>
 
@@ -402,7 +432,10 @@ export default function ProductsScreen() {
       )}
 
       <View style={styles.sectionHeader}>
-        <Text style={styles.sectionTitle}>Daftar Produk</Text>
+        <View style={styles.sectionTitleRow}>
+          <View style={styles.sectionDot} />
+          <Text style={styles.sectionTitle}>Daftar Produk</Text>
+        </View>
         <Text style={styles.sectionCount}>{products.length} item</Text>
       </View>
 
@@ -414,10 +447,7 @@ export default function ProductsScreen() {
         contentContainerStyle={styles.gridList}
         ListEmptyComponent={
           <View style={styles.emptyBox}>
-            <Text style={styles.emptyTitle}>Belum Ada Produk</Text>
-            <Text style={styles.emptyText}>
-              {'Ketuk "Tambah Produk Baru" di atas untuk mulai mengisi katalog.'}
-            </Text>
+            <Text style={styles.emptyTitle}>Belum Ada Produk</Text>            
           </View>
         }
         renderItem={({ item }) => {
@@ -437,20 +467,16 @@ export default function ProductsScreen() {
                   </Text>
                 )}
 
-                <View
-                  style={[
-                    styles.stockTag,
-                    item.stock === 0 && styles.stockTagEmpty,
-                  ]}
-                >
-                  <Text style={styles.stockTagText}>Stok: {item.stock}</Text>
+                <View style={styles.stockTag}>
+                  <Text
+                    style={[
+                      styles.stockTagText,
+                      item.stock === 0 && styles.stockTagTextEmpty,
+                    ]}
+                  >
+                    {item.stock}
+                  </Text>
                 </View>
-
-                {item.hasTransaction && (
-                  <View style={styles.txBadge}>
-                    <Text style={styles.txBadgeText}>Terjual</Text>
-                  </View>
-                )}
               </View>
 
               <View style={styles.cardBody}>
@@ -477,7 +503,13 @@ export default function ProductsScreen() {
                     <Text style={styles.qtyStepText}>-</Text>
                   </TouchableOpacity>
 
-                  <Text style={styles.qtyValueText}>{qtyInCart}</Text>
+                  <TextInput
+                    style={styles.qtyValueText}
+                    value={String(qtyInCart)}
+                    onChangeText={(v) => handleQtyInput(item, v)}
+                    keyboardType="number-pad"
+                    selectTextOnFocus
+                  />
 
                   <TouchableOpacity
                     style={[
@@ -531,6 +563,54 @@ export default function ProductsScreen() {
           <Text style={styles.checkoutBtnText}>Checkout</Text>
         </TouchableOpacity>
       </View>
+
+      <Modal
+        visible={photoSheetOpen}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setPhotoSheetOpen(false)}
+      >
+        <Pressable style={styles.sheetOverlay} onPress={() => setPhotoSheetOpen(false)}>
+          <Pressable style={styles.sheetCard} onPress={() => {}}>
+            <View style={styles.sheetHeader}>
+              <View style={styles.sheetHeaderSide} />
+              <Text style={styles.sheetTitle}>Foto produk</Text>
+              <TouchableOpacity style={styles.sheetHeaderSide} onPress={() => setPhotoSheetOpen(false)}>
+                <Text style={styles.sheetCloseText}>✕</Text>
+              </TouchableOpacity>
+            </View>
+            <TouchableOpacity
+              style={styles.sheetOption}
+              onPress={() => {
+                setPhotoSheetOpen(false);
+                void pickFromCamera();
+              }}
+            >
+              <Text style={styles.sheetOptionText}>Kamera</Text>
+            </TouchableOpacity>
+            <TouchableOpacity
+              style={styles.sheetOption}
+              onPress={() => {
+                setPhotoSheetOpen(false);
+                void pickFromLibrary();
+              }}
+            >
+              <Text style={styles.sheetOptionText}>Pilih dari perangkat</Text>
+            </TouchableOpacity>
+            {imageUri && (
+              <TouchableOpacity
+                style={[styles.sheetOption, styles.sheetOptionLast]}
+                onPress={() => {
+                  setPhotoSheetOpen(false);
+                  setImageUri(null);
+                }}
+              >
+                <Text style={styles.sheetOptionDanger}>Hapus foto</Text>
+              </TouchableOpacity>
+            )}
+          </Pressable>
+        </Pressable>
+      </Modal>
     </View>
   );
 }

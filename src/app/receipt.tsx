@@ -1,12 +1,15 @@
+import * as Sharing from 'expo-sharing';
 import { useLocalSearchParams, useRouter } from 'expo-router';
-import { useMemo } from 'react';
+import { useMemo, useRef } from 'react';
 import {
+    Alert,
     ScrollView,
     Share,
     Text,
     TouchableOpacity,
     View,
 } from 'react-native';
+import { captureRef } from 'react-native-view-shot';
 import { receiptStyles as styles } from '../styles/receipt.styles';
 
 interface ReceiptLineItem {
@@ -30,6 +33,7 @@ interface ReceiptPayload {
 export default function ReceiptScreen() {
   const router = useRouter();
   const params = useLocalSearchParams<{ receiptJson?: string }>();
+  const receiptRef = useRef<any>(null);
 
   const receipt = useMemo<ReceiptPayload | null>(() => {
     try {
@@ -50,76 +54,76 @@ export default function ReceiptScreen() {
       hour: '2-digit',
       minute: '2-digit',
     });
-  }, [receipt?.createdAt]);
+  }, [receipt]);
 
-  const handleShareReceipt = async () => {
-    if (!receipt) return;
-
+  const buildReceiptText = () => {
+    if (!receipt) return '';
     const itemLines = receipt.items
       .map(
         (it) =>
-          `- ${it.name} (${it.qty} x Rp ${it.price.toLocaleString('id-ID')}) = Rp ${it.subtotal.toLocaleString('id-ID')}`
+          `${it.name}\n  ${it.qty} x Rp ${it.price.toLocaleString('id-ID')}  =  Rp ${it.subtotal.toLocaleString('id-ID')}`
       )
       .join('\n');
 
     const paymentLines =
       receipt.paymentMethod === 'Tunai'
-        ? `Tunai     : Rp ${(receipt.cashReceived ?? 0).toLocaleString('id-ID')}\nKembalian : Rp ${(receipt.changeAmount ?? 0).toLocaleString('id-ID')}`
-        : `Metode    : Non-Tunai${receipt.note ? ` (${receipt.note})` : ''}`;
+        ? `Tunai      : Rp ${(receipt.cashReceived ?? 0).toLocaleString('id-ID')}\nKembali    : Rp ${(receipt.changeAmount ?? 0).toLocaleString('id-ID')}`
+        : `Metode     : Non-Tunai${receipt.note ? ` (${receipt.note})` : ''}`;
 
-    const text = [
-      '=== NOTA PEMBAYARAN ===',
-      `No. Nota  : #TRX-${receipt.transactionId}`,
-      `Tanggal   : ${formattedDate}`,
-      '-----------------------',
+    return [
+      'KASVORA',
+      '--------------------------------',
+      `No. Transaksi : ${receipt.transactionId}`,
+      `Tanggal       : ${formattedDate}`,
+      '--------------------------------',
       itemLines,
-      '-----------------------',
-      `TOTAL     : Rp ${receipt.totalAmount.toLocaleString('id-ID')}`,
+      '--------------------------------',
+      `TOTAL      : Rp ${receipt.totalAmount.toLocaleString('id-ID')}`,
       paymentLines,
-      '=======================',
-      'Terima kasih telah berbelanja!',
+      '--------------------------------',
+      'Terima kasih',
     ].join('\n');
+  };
 
-    await Share.share({ message: text });
+  const handleShareReceipt = async () => {
+    if (!receipt) return;
+    try {
+      const uri = await captureRef(receiptRef, { format: 'png', quality: 1, result: 'tmpfile' });
+      const canShare = await Sharing.isAvailableAsync();
+      if (canShare) {
+        await Sharing.shareAsync(uri, { mimeType: 'image/png', dialogTitle: 'Bagikan Nota' });
+        return;
+      }
+    } catch {
+      // fallback ke share teks
+    }
+    try {
+      await Share.share({ message: buildReceiptText() });
+    } catch {
+      Alert.alert('Gagal', 'Tidak dapat membagikan nota.');
+    }
   };
 
   return (
     <View style={styles.container}>
-      <View style={styles.topBar}>
-        <Text style={styles.topBarTitle}>Nota Transaksi</Text>
-        <Text style={styles.topBarSub}>Bukti pembayaran penjualan</Text>
-      </View>
-
-      <ScrollView contentContainerStyle={styles.scrollContent}>
-        <View style={styles.paperCard}>
-          <View style={styles.successBadge}>
-            <Text style={styles.successBadgeText}>PEMBAYARAN BERHASIL</Text>
-          </View>
-
-          <Text style={styles.storeTitle}>Kasir UMKM</Text>
-          <Text style={styles.receiptSubtitle}>Struk Pembelian Pelanggan</Text>
+      <ScrollView contentContainerStyle={styles.scrollContent} showsVerticalScrollIndicator={false}>
+        <View style={styles.paperCard} ref={receiptRef} collapsable={false}>
+          <Text style={styles.storeTitle}>KASVORA</Text>
 
           <View style={styles.dashedDivider} />
 
           <View style={styles.metaRow}>
             <Text style={styles.metaLabel}>No. Transaksi</Text>
-            <Text style={styles.metaValue}>
-              #TRX-{receipt?.transactionId ?? '-'}
-            </Text>
+            <Text style={styles.metaValue}>{receipt?.transactionId ?? '-'}</Text>
           </View>
-
           <View style={styles.metaRow}>
-            <Text style={styles.metaLabel}>Waktu</Text>
+            <Text style={styles.metaLabel}>Tanggal</Text>
             <Text style={styles.metaValue}>{formattedDate}</Text>
           </View>
-
           <View style={styles.metaRow}>
-            <Text style={styles.metaLabel}>Metode Bayar</Text>
-            <Text style={styles.metaValue}>
-              {receipt?.paymentMethod ?? '-'}
-            </Text>
+            <Text style={styles.metaLabel}>Pembayaran</Text>
+            <Text style={styles.metaValue}>{receipt?.paymentMethod ?? '-'}</Text>
           </View>
-
           {receipt?.paymentMethod === 'Non-Tunai' && receipt?.note ? (
             <View style={styles.metaRow}>
               <Text style={styles.metaLabel}>Keterangan</Text>
@@ -129,25 +133,24 @@ export default function ReceiptScreen() {
 
           <View style={styles.dashedDivider} />
 
-          <Text style={styles.itemHeader}>Rincian Item</Text>
           {(receipt?.items ?? []).map((item, idx) => (
-            <View key={`${item.name}-${idx}`} style={styles.itemRow}>
-              <View style={styles.itemLeft}>
-                <Text style={styles.itemName}>{item.name}</Text>
+            <View key={`${item.name}-${idx}`} style={styles.itemBlock}>
+              <Text style={styles.itemName} numberOfLines={2}>{item.name}</Text>
+              <View style={styles.itemRow}>
                 <Text style={styles.itemQtyPrice}>
                   {item.qty} x Rp {item.price.toLocaleString('id-ID')}
                 </Text>
+                <Text style={styles.itemSubtotal}>
+                  Rp {item.subtotal.toLocaleString('id-ID')}
+                </Text>
               </View>
-              <Text style={styles.itemSubtotal}>
-                Rp {item.subtotal.toLocaleString('id-ID')}
-              </Text>
             </View>
           ))}
 
           <View style={styles.dashedDivider} />
 
           <View style={styles.summaryRow}>
-            <Text style={styles.totalLabel}>Total Belanja</Text>
+            <Text style={styles.totalLabel}>Total</Text>
             <Text style={styles.totalValue}>
               Rp {(receipt?.totalAmount ?? 0).toLocaleString('id-ID')}
             </Text>
@@ -156,13 +159,13 @@ export default function ReceiptScreen() {
           {receipt?.paymentMethod === 'Tunai' ? (
             <>
               <View style={styles.summaryRow}>
-                <Text style={styles.payDetailLabel}>Uang Bayar</Text>
+                <Text style={styles.payDetailLabel}>Tunai</Text>
                 <Text style={styles.payDetailValue}>
                   Rp {(receipt.cashReceived ?? 0).toLocaleString('id-ID')}
                 </Text>
               </View>
               <View style={styles.summaryRow}>
-                <Text style={styles.payDetailLabel}>Kembalian</Text>
+                <Text style={styles.payDetailLabel}>Kembali</Text>
                 <Text style={styles.changeValue}>
                   Rp {(receipt.changeAmount ?? 0).toLocaleString('id-ID')}
                 </Text>
@@ -172,21 +175,18 @@ export default function ReceiptScreen() {
 
           <View style={styles.dashedDivider} />
 
-          <Text style={styles.footerNote}>
-            Terima kasih atas kunjungan Anda!
-          </Text>
+          <Text style={styles.footerNote}>Terima kasih</Text>
         </View>
 
         <View style={styles.actionGroup}>
           <TouchableOpacity style={styles.shareBtn} onPress={handleShareReceipt}>
-            <Text style={styles.shareBtnText}>Bagikan / Kirim Nota</Text>
+            <Text style={styles.shareBtnText}>Bagikan</Text>
           </TouchableOpacity>
-
           <TouchableOpacity
             style={styles.doneBtn}
             onPress={() => router.replace('/products' as never)}
           >
-            <Text style={styles.doneBtnText}>Selesai & Kembali ke Produk</Text>
+            <Text style={styles.doneBtnText}>Selesai</Text>
           </TouchableOpacity>
         </View>
       </ScrollView>

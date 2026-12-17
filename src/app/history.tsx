@@ -3,11 +3,11 @@ import { useFocusEffect, useRouter } from 'expo-router';
 import * as Sharing from 'expo-sharing';
 import { useCallback, useMemo, useState } from 'react';
 import {
-    Alert,
-    FlatList,
-    Text,
-    TouchableOpacity,
-    View,
+  Alert,
+  FlatList,
+  Text,
+  TouchableOpacity,
+  View,
 } from 'react-native';
 import * as XLSX from 'xlsx';
 import { apiRequest, TransactionRecord } from '../services/api';
@@ -89,7 +89,7 @@ export default function HistoryScreen() {
         const waktu = formatDateTime(tx.createdAt);
         for (const item of tx.items) {
           detailRows.push({
-            'No. Transaksi': `TRX-${tx.id}`,
+            'No. Transaksi': String(tx.id),
             Waktu: waktu,
             'Metode Pembayaran': tx.paymentMethod,
             Keterangan: tx.note ?? '-',
@@ -152,7 +152,6 @@ export default function HistoryScreen() {
       <View style={styles.topBar}>
         <View>
           <Text style={styles.topBarTitle}>Riwayat & Laporan</Text>
-          <Text style={styles.topBarSub}>Rekap penjualan & ekspor Excel</Text>
         </View>
 
         <TouchableOpacity
@@ -161,6 +160,7 @@ export default function HistoryScreen() {
         >
           <Text style={styles.backBtnText}>Kembali</Text>
         </TouchableOpacity>
+        <View style={styles.topBarAccent} />
       </View>
 
       <View style={styles.filterRow}>
@@ -196,7 +196,13 @@ export default function HistoryScreen() {
             </Text>
           </View>
 
-          <View style={[styles.summaryBox, { alignItems: 'flex-end' }]}>
+          <View
+            style={[
+              styles.summaryBox,
+              styles.summaryBoxCount,
+              { alignItems: 'flex-end' },
+            ]}
+          >
             <Text style={styles.summaryLabel}>Jumlah Transaksi</Text>
             <Text style={styles.summaryCountValue}>
               {transactions.length} transaksi
@@ -219,8 +225,10 @@ export default function HistoryScreen() {
       </View>
 
       <View style={styles.sectionHeader}>
-        <Text style={styles.sectionTitle}>Daftar Transaksi</Text>
-        <Text style={styles.sectionHint}>Ketuk kartu untuk rincian</Text>
+        <View style={styles.sectionTitleRow}>
+          <View style={styles.sectionDot} />
+          <Text style={styles.sectionTitle}>Daftar Transaksi</Text>
+        </View>
       </View>
 
       <FlatList
@@ -230,9 +238,6 @@ export default function HistoryScreen() {
         ListEmptyComponent={
           <View style={styles.emptyBox}>
             <Text style={styles.emptyTitle}>Belum Ada Transaksi</Text>
-            <Text style={styles.emptyText}>
-              Belum ada transaksi penjualan pada periode {PERIOD_LABELS[period]}.
-            </Text>
           </View>
         }
         renderItem={({ item }) => {
@@ -246,7 +251,7 @@ export default function HistoryScreen() {
               onPress={() => setExpandedId(isExpanded ? null : item.id)}
             >
               <View style={styles.txTopRow}>
-                <Text style={styles.txIdText}>#TRX-{item.id}</Text>
+                <Text style={styles.txIdText}>#{item.id}</Text>
                 <View
                   style={[
                     styles.methodBadge,

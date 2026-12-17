@@ -2,6 +2,7 @@ import { useRouter } from 'expo-router';
 import { useState } from 'react';
 import {
   Alert,
+  Image,
   KeyboardAvoidingView,
   Platform,
   ScrollView,
@@ -11,6 +12,7 @@ import {
   TouchableOpacity,
   View,
 } from 'react-native';
+import { BrandColors } from '../constants/theme';
 import { apiRequest, SECURITY_QUESTIONS } from '../services/api';
 
 type AuthMode = 'login' | 'register' | 'forgot';
@@ -118,18 +120,45 @@ export default function AuthScreen() {
         contentContainerStyle={styles.scrollContent}
         keyboardShouldPersistTaps="handled"
       >
-        <View style={styles.card}>
-          <Text style={styles.title}>Kasir UMKM</Text>
-          <Text style={styles.subtitle}>
-            {mode === 'login' && 'Masuk menggunakan Email & Sandi'}
-            {mode === 'register' && 'Daftar Akun Pemilik UMKM'}
-            {mode === 'forgot' && 'Pemulihan Sandi Lokal'}
+        <View style={styles.hero}>
+          <View style={styles.heroGlow} />
+          <View style={styles.logoFrame}>
+            <Image
+              source={require('../../assets/images/icon.png')}
+              style={styles.logo}
+              resizeMode="contain"
+            />
+          </View>
+          <Text style={styles.wordmark}>Kasvora</Text>
+          <Text style={styles.heroTagline}>
+            Catat penjualan, kelola stok, cetak nota.
+          </Text>
+        </View>
+
+        <View style={styles.formArea}>
+          <Text style={styles.formEyebrow}>
+            {mode === 'login'
+              ? 'Selamat datang kembali'
+              : mode === 'register'
+              ? 'Buat akun toko'
+              : 'Pulihkan akses'}
+          </Text>
+          <Text style={styles.formTitle}>
+            {mode === 'login'
+              ? 'Masuk ke Kasvora'
+              : mode === 'register'
+              ? 'Daftar Kasvora'
+              : 'Reset sandi'}
+          </Text>
+          <Text style={styles.formSubtitle}>
+            {mode === 'login' && 'Masuk menggunakan email dan sandi Anda.'}
+            {mode === 'register' && 'Siapkan pertanyaan keamanan untuk pemulihan.'}
+            {mode === 'forgot' && 'Jawab pertanyaan keamanan untuk membuat sandi baru.'}
           </Text>
 
           <Text style={styles.label}>Email</Text>
           <TextInput
             style={styles.input}
-            placeholder="pemilik@toko.com"
             value={email}
             onChangeText={setEmail}
             keyboardType="email-address"
@@ -138,10 +167,9 @@ export default function AuthScreen() {
 
           {mode !== 'forgot' && (
             <>
-              <Text style={styles.label}>Sandi (min. 6 karakter)</Text>
+              <Text style={styles.label}>Sandi</Text>
               <TextInput
                 style={styles.input}
-                placeholder="Minimal 6 karakter"
                 value={password}
                 onChangeText={setPassword}
                 secureTextEntry
@@ -190,7 +218,7 @@ export default function AuthScreen() {
 
           {mode === 'forgot' && (
             <>
-              <Text style={styles.label}>Sandi Baru (min. 6 karakter)</Text>
+              <Text style={styles.label}>Sandi Baru</Text>
               <TextInput
                 style={styles.input}
                 placeholder="Minimal 6 karakter"
@@ -213,36 +241,27 @@ export default function AuthScreen() {
                 : mode === 'login'
                 ? 'Masuk'
                 : mode === 'register'
-                ? 'Daftar'
-                : 'Ubah Sandi'}
+                ? 'Buat Akun'
+                : 'Simpan Sandi Baru'}
             </Text>
           </TouchableOpacity>
 
-          {mode === 'login' && (
-            <>
-              <TouchableOpacity
-                style={styles.linkBtn}
-                onPress={() => setMode('forgot')}
-              >
-                <Text style={styles.linkText}>Lupa sandi?</Text>
+          <View style={styles.linkRow}>
+            {mode === 'login' ? (
+              <>
+                <TouchableOpacity onPress={() => setMode('forgot')}>
+                  <Text style={styles.linkText}>Lupa sandi?</Text>
+                </TouchableOpacity>
+                <TouchableOpacity onPress={() => setMode('register')}>
+                  <Text style={styles.linkTextStrong}>Buat akun</Text>
+                </TouchableOpacity>
+              </>
+            ) : (
+              <TouchableOpacity onPress={() => setMode('login')}>
+                <Text style={styles.linkTextStrong}>Kembali ke masuk</Text>
               </TouchableOpacity>
-              <TouchableOpacity
-                style={styles.linkBtn}
-                onPress={() => setMode('register')}
-              >
-                <Text style={styles.linkText}>Belum punya akun? Daftar</Text>
-              </TouchableOpacity>
-            </>
-          )}
-
-          {mode !== 'login' && (
-            <TouchableOpacity
-              style={styles.linkBtn}
-              onPress={() => setMode('login')}
-            >
-              <Text style={styles.linkText}>Kembali ke Login</Text>
-            </TouchableOpacity>
-          )}
+            )}
+          </View>
         </View>
       </ScrollView>
     </KeyboardAvoidingView>
@@ -252,78 +271,121 @@ export default function AuthScreen() {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#F4F6F8',
+    backgroundColor: BrandColors.surface,
   },
   scrollContent: {
     flexGrow: 1,
-    justifyContent: 'center',
-    padding: 20,
   },
-  card: {
+  hero: {
+    backgroundColor: BrandColors.navy,
+    paddingTop: 56,
+    paddingBottom: 34,
+    paddingHorizontal: 24,
+    alignItems: 'center',
+    overflow: 'hidden',
+  },
+  heroGlow: {
+    position: 'absolute',
+    width: 240,
+    height: 240,
+    borderRadius: 120,
+    backgroundColor: BrandColors.secondary,
+    top: -150,
+    right: -80,
+    opacity: 0.5,
+  },
+  logoFrame: {
+    width: 66,
+    height: 66,
+    borderRadius: 18,
     backgroundColor: '#FFFFFF',
-    borderRadius: 12,
-    padding: 24,
-    elevation: 3,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
-  title: {
-    fontSize: 26,
-    fontWeight: 'bold',
-    color: '#1E293B',
+  logo: {
+    width: 44,
+    height: 44,
+  },
+  wordmark: {
+    color: '#FFFFFF',
+    fontSize: 28,
+    fontWeight: '700',
+    letterSpacing: -0.6,
+    marginTop: 12,
+  },
+  heroTagline: {
+    color: BrandColors.navyLight,
+    fontSize: 13,
+    marginTop: 4,
     textAlign: 'center',
   },
-  subtitle: {
-    fontSize: 14,
-    color: '#64748B',
-    textAlign: 'center',
+  formArea: {
+    paddingHorizontal: 24,
+    paddingTop: 26,
+    paddingBottom: 32,
+  },
+  formEyebrow: {
+    color: BrandColors.secondary,
+    fontSize: 12,
+    fontWeight: '700',
+    letterSpacing: 0.5,
+  },
+  formTitle: {
+    color: BrandColors.navy,
+    fontSize: 23,
+    fontWeight: '700',
+    letterSpacing: -0.4,
+    marginTop: 4,
+  },
+  formSubtitle: {
+    color: BrandColors.muted,
+    fontSize: 13,
+    lineHeight: 19,
     marginTop: 6,
     marginBottom: 24,
   },
   label: {
-    fontSize: 14,
-    fontWeight: '600',
-    color: '#334155',
-    marginBottom: 6,
+    fontSize: 13,
+    fontWeight: '700',
+    color: BrandColors.navy,
+    marginBottom: 7,
   },
   input: {
     borderWidth: 1,
-    borderColor: '#CBD5E1',
-    borderRadius: 8,
+    borderColor: BrandColors.line,
+    borderRadius: 12,
     paddingHorizontal: 14,
-    paddingVertical: 10,
+    paddingVertical: 12,
     fontSize: 15,
-    marginBottom: 16,
-    backgroundColor: '#F8FAFC',
+    color: BrandColors.navy,
+    marginBottom: 18,
+    backgroundColor: BrandColors.surface,
   },
   questionOptions: {
-    marginBottom: 16,
+    marginBottom: 18,
   },
   questionOption: {
-    borderWidth: 1,
-    borderColor: '#CBD5E1',
-    borderRadius: 8,
-    paddingHorizontal: 12,
-    paddingVertical: 10,
-    marginBottom: 8,
-    backgroundColor: '#F8FAFC',
+    borderBottomWidth: 1,
+    borderBottomColor: BrandColors.line,
+    paddingVertical: 9,
   },
   questionOptionSelected: {
-    borderColor: '#F97316',
-    backgroundColor: '#FFF7ED',
+    borderBottomColor: BrandColors.primary,
   },
   questionOptionText: {
     fontSize: 14,
-    color: '#475569',
+    color: BrandColors.muted,
   },
   questionOptionTextSelected: {
-    color: '#C2410C',
-    fontWeight: '600',
+    color: BrandColors.secondary,
+    fontWeight: '700',
   },
   button: {
-    backgroundColor: '#F97316',
-    paddingVertical: 14,
-    borderRadius: 8,
+    backgroundColor: BrandColors.primary,
+    paddingVertical: 15,
+    borderRadius: 12,
     alignItems: 'center',
-    marginTop: 4,
+    marginTop: 8,
   },
   buttonDisabled: {
     opacity: 0.6,
@@ -331,14 +393,20 @@ const styles = StyleSheet.create({
   buttonText: {
     color: '#FFFFFF',
     fontSize: 16,
-    fontWeight: 'bold',
+    fontWeight: '700',
   },
-  linkBtn: {
-    marginTop: 14,
-    alignItems: 'center',
+  linkRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    marginTop: 18,
   },
   linkText: {
-    color: '#475569',
+    color: BrandColors.muted,
     fontSize: 13,
+  },
+  linkTextStrong: {
+    color: BrandColors.secondary,
+    fontSize: 13,
+    fontWeight: '700',
   },
 });

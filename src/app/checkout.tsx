@@ -1,12 +1,12 @@
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useEffect, useMemo, useState } from 'react';
 import {
-    Alert,
-    ScrollView,
-    Text,
-    TextInput,
-    TouchableOpacity,
-    View,
+  Alert,
+  ScrollView,
+  Text,
+  TextInput,
+  TouchableOpacity,
+  View,
 } from 'react-native';
 import { apiRequest, ProductItem } from '../services/api';
 import { checkoutStyles as styles } from '../styles/checkout.styles';
@@ -16,35 +16,36 @@ interface SelectedParamItem {
   qty: number;
 }
 
+const PAYMENT_METHODS: ('Tunai' | 'Non-Tunai')[] = ['Tunai', 'Non-Tunai'];
+
 export default function CheckoutScreen() {
   const router = useRouter();
   const params = useLocalSearchParams<{ itemsJson?: string }>();
 
-  const [selectedItems, setSelectedItems] = useState<SelectedParamItem[]>([]);
   const [products, setProducts] = useState<ProductItem[]>([]);
   const [paymentMethod, setPaymentMethod] = useState<'Tunai' | 'Non-Tunai'>('Tunai');
   const [cashInput, setCashInput] = useState('');
   const [noteInput, setNoteInput] = useState('');
   const [submitting, setSubmitting] = useState(false);
 
-  useEffect(() => {
+  const selectedItems = useMemo<SelectedParamItem[]>(() => {
     try {
       const parsed = params.itemsJson ? JSON.parse(String(params.itemsJson)) : [];
-      if (Array.isArray(parsed)) {
-        setSelectedItems(parsed);
-      }
+      return Array.isArray(parsed) ? (parsed as SelectedParamItem[]) : [];
     } catch {
-      setSelectedItems([]);
+      return [];
     }
+  }, [params.itemsJson]);
 
+  useEffect(() => {
     const fetchProducts = async () => {
       const res = await apiRequest<ProductItem[]>('/products');
       if (res.ok && Array.isArray(res.data)) {
         setProducts(res.data);
       }
     };
-    fetchProducts();
-  }, [params.itemsJson]);
+    void fetchProducts();
+  }, []);
 
   const lines = useMemo(() => {
     const productMap = new Map(products.map((p) => [p.id, p]));
@@ -68,6 +69,7 @@ export default function CheckoutScreen() {
 
   const cashNumber = Number(cashInput.replace(/\D/g, '') || 0);
   const changeAmount = cashNumber >= totalAmount ? cashNumber - totalAmount : 0;
+  const isPayDisabled = submitting || lines.length === 0;
 
   const handlePay = async () => {
     if (lines.length === 0) {
@@ -105,9 +107,7 @@ export default function CheckoutScreen() {
         paymentMethod,
         cashReceived: paymentMethod === 'Tunai' ? cashNumber : null,
         note:
-          paymentMethod === 'Non-Tunai'
-            ? noteInput.trim().slice(0, 100)
-            : null,
+          paymentMethod === 'Non-Tunai' ? noteInput.trim().slice(0, 100) : null,
       }),
     });
     setSubmitting(false);
@@ -145,122 +145,113 @@ export default function CheckoutScreen() {
   return (
     <View style={styles.container}>
       <View style={styles.topBar}>
-        <Text style={styles.topBarTitle}>Checkout & Pembayaran</Text>
-        <TouchableOpacity
-          style={styles.backBtn}
-          onPress={() => router.back()}
-        >
-          <Text style={styles.backBtnText}>Kembali</Text>
+        <TouchableOpacity style={styles.backBtn} onPress={() => router.back()} hitSlop={8}>
+          <Text style={styles.backIcon}>←</Text>
         </TouchableOpacity>
+        <Text style={styles.topBarTitle}>Checkout</Text>
       </View>
 
-      <ScrollView contentContainerStyle={styles.scrollContent}>
+      <ScrollView contentContainerStyle={styles.scrollContent} showsVerticalScrollIndicator={false}>
         <View style={styles.card}>
-          <Text style={styles.sectionTitle}>Ringkasan Pesanan</Text>
+          <Text style={styles.sectionTitle}>Ringkasan pesanan</Text>
 
-          {lines.map((item) => (
-            <View key={item.product.id} style={styles.itemRow}>
-              <View>
-                <Text style={styles.itemName}>{item.product.name}</Text>
-                <Text style={styles.itemSubMeta}>
-                  {item.qty} x Rp {item.product.price.toLocaleString('id-ID')}
+          {lines.length === 0 ? (
+            <Text style={styles.emptyText}>Belum ada item dipilih.</Text>
+          ) : (
+            lines.map((item, index) => (
+              <View
+                key={item.product.id}
+                style={[styles.itemRow, index === lines.length - 1 && styles.itemRowLast]}
+              >
+                <View style={styles.itemInfo}>
+                  <Text style={styles.itemName} numberOfLines={2}>{item.product.name}</Text>
+                  <Text style={styles.itemSubMeta}>
+                    {item.qty} x Rp {item.product.price.toLocaleString('id-ID')}
+                  </Text>
+                </View>
+                <Text style={styles.itemSubtotal}>
+                  Rp {item.subtotal.toLocaleString('id-ID')}
                 </Text>
               </View>
-              <Text style={styles.itemSubtotal}>
-                Rp {item.subtotal.toLocaleString('id-ID')}
-              </Text>
-            </View>
-          ))}
+            ))
+          )}
 
           <View style={styles.totalRow}>
-            <Text style={styles.totalLabel}>Total Bayar</Text>
-            <Text style={styles.totalAmount}>
-              Rp {totalAmount.toLocaleString('id-ID')}
-            </Text>
+            <Text style={styles.totalLabel}>Total</Text>
+            <Text style={styles.totalAmount}>Rp {totalAmount.toLocaleString('id-ID')}</Text>
           </View>
         </View>
 
         <View style={styles.card}>
-          <Text style={styles.sectionTitle}>Metode Pembayaran</Text>
-
+          <Text style={styles.sectionTitle}>Metode pembayaran</Text>
           <View style={styles.methodRow}>
-            <TouchableOpacity
-              style={[
-                styles.methodBtn,
-                paymentMethod === 'Tunai' && styles.methodBtnActive,
-              ]}
-              onPress={() => setPaymentMethod('Tunai')}
-            >
-              <Text
-                style={[
-                  styles.methodText,
-                  paymentMethod === 'Tunai' && styles.methodTextActive,
-                ]}
-              >
-                Tunai
-              </Text>
-            </TouchableOpacity>
-
-            <TouchableOpacity
-              style={[
-                styles.methodBtn,
-                paymentMethod === 'Non-Tunai' && styles.methodBtnActive,
-              ]}
-              onPress={() => setPaymentMethod('Non-Tunai')}
-            >
-              <Text
-                style={[
-                  styles.methodText,
-                  paymentMethod === 'Non-Tunai' && styles.methodTextActive,
-                ]}
-              >
-                Non-Tunai
-              </Text>
-            </TouchableOpacity>
+            {PAYMENT_METHODS.map((method, index) => {
+              const active = paymentMethod === method;
+              return (
+                <TouchableOpacity
+                  key={method}
+                  style={[
+                    styles.methodOption,
+                    index === PAYMENT_METHODS.length - 1 && styles.methodOptionLast,
+                    active && styles.methodOptionActive,
+                  ]}
+                  onPress={() => setPaymentMethod(method)}
+                  activeOpacity={0.8}
+                >
+                  <Text style={[styles.methodText, active && styles.methodTextActive]}>
+                    {method}
+                  </Text>
+                </TouchableOpacity>
+              );
+            })}
           </View>
 
           {paymentMethod === 'Tunai' ? (
             <>
-              <Text style={styles.label}>Uang Bayar (Rp)</Text>
+              <Text style={styles.label}>Uang diterima</Text>
               <TextInput
                 style={styles.input}
-                placeholder="Masukkan nominal uang bayar"
+                placeholder="Masukkan nominal"
+                placeholderTextColor="#94A3B8"
                 value={cashInput}
-                onChangeText={setCashInput}
+                onChangeText={(v) => setCashInput(v.replace(/\D/g, ''))}
                 keyboardType="number-pad"
               />
-
-              <View style={styles.changeBox}>
+              <View style={styles.changeRow}>
                 <Text style={styles.changeLabel}>Kembalian</Text>
-                <Text style={styles.changeValue}>
-                  Rp {changeAmount.toLocaleString('id-ID')}
-                </Text>
+                <Text style={styles.changeValue}>Rp {changeAmount.toLocaleString('id-ID')}</Text>
               </View>
             </>
           ) : (
             <>
-              <Text style={styles.label}>Keterangan (Opsional, maks 100)</Text>
+              <Text style={styles.label}>Catatan (opsional)</Text>
               <TextInput
                 style={styles.input}
-                placeholder="Contoh: QRIS atau DANA"
+                placeholder="Contoh: QRIS / Transfer"
+                placeholderTextColor="#94A3B8"
                 value={noteInput}
-                onChangeText={(val) => setNoteInput(val.slice(0, 100))}
+                onChangeText={(v) => setNoteInput(v.slice(0, 100))}
                 maxLength={100}
               />
             </>
           )}
         </View>
-
-        <TouchableOpacity
-          style={styles.payBtn}
-          onPress={handlePay}
-          disabled={submitting || lines.length === 0}
-        >
-          <Text style={styles.payBtnText}>
-            {submitting ? 'Memproses...' : 'Bayar Sekarang'}
-          </Text>
-        </TouchableOpacity>
       </ScrollView>
+
+      <View style={styles.bottomBar}>
+        <View style={styles.bottomTotal}>
+          <Text style={styles.bottomTotalLabel}>Total bayar</Text>
+          <Text style={styles.bottomTotalValue}>Rp {totalAmount.toLocaleString('id-ID')}</Text>
+        </View>
+        <TouchableOpacity
+          style={[styles.payBtn, isPayDisabled && styles.payBtnDisabled]}
+          onPress={handlePay}
+          disabled={isPayDisabled}
+          activeOpacity={0.85}
+        >
+          <Text style={styles.payBtnText}>{submitting ? 'Memproses...' : 'Bayar'}</Text>
+        </TouchableOpacity>
+      </View>
     </View>
   );
 }
